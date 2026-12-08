@@ -1793,6 +1793,10 @@ void loop(void) {
       }
     }
     for (int i = 0; i < fader_count(); i++) {
+          // Disable physical fader 1
+    if (i == 0) {
+        continue;
+    }
       int v = fader(i);
       if (v != fader_prev[i]) {
         fader_prev[i] = (uint8_t)v;
