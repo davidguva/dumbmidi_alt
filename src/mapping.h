@@ -97,12 +97,12 @@ static inline void map_default(int kind, int i, int smk, map_t* m) {
       m->num = (uint8_t)(smk ? 48 : 53);
       m->mode = MODE_MOM;
       break;
-    case CTL_PAD:
-      m->type = MSG_NOTE;
-      m->num = (uint8_t)(36 + i);
-      m->chan = 1;
-      m->mode = MODE_MOM;
-      break;
+case CTL_PAD:
+  m->type = MSG_CC;
+  m->num = (uint8_t)(102 + i);
+  m->chan = 1;
+  m->mode = MODE_MOM;
+  break;
     case CTL_KNOB: { /* the bank's CCs: A 21..28, B 31..38 */
       int bank = i / N_KNOB_PHYS, phys = i % N_KNOB_PHYS;
       m->num = (uint8_t)((bank ? 31 : 21) + phys);
