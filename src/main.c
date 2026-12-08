@@ -1435,9 +1435,13 @@ void setup(void) {
 for (int i = 0; i < N_KNOB; i++) {
   cfg.map[map_of(CTL_KNOB, i)].mode = MODE_REL;
 }
-  for (int p = 0; p < 16; p++) {
-    cfg.pad_rgb[p] = colors[p % 8];
-  }
+for (int p = 0; p < 16; p++) {
+  cfg.pad_rgb[p] = colors[p % 8];
+
+  /* Force custom pad MIDI mappings */
+  map_default(CTL_PAD, p, BOARD_SMK37,
+              &cfg.map[map_of(CTL_PAD, p)]);
+}
   rows_build();
   for (int i = 0; i < N_KNOB; i++) {
     knob_val[i] = 64;
