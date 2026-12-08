@@ -66,6 +66,7 @@ static uint8_t cfg_dirty;
 static uint32_t cfg_dirty_at;
 static uint32_t saved_at;
 static uint8_t bt_ready;
+static uint8_t pad_blink[16] = {0};
 
 /* ---- pages */
 enum { PG_MAIN,
@@ -422,18 +423,37 @@ static void refresh_pads(void) {
   if (!pad_count()) {
     return;
   }
-  if (page == PG_ARP) { /* only pad 1, as the beat lamp / tap tempo */
+
+  if (page == PG_ARP) {
     for (int p = 0; p < 16; p++) {
       led_pad(p, 0);
     }
     led_pad(0, arp_beat_on ? C_ACC : RGB(24, 30, 36));
     return;
   }
+
+  uint32_t now = millis();
+
   for (int p = 0; p < 16; p++) {
-    uint16_t c = cfg.pad_rgb[p] ? bright565(cfg.pad_rgb[p], cfg.pad_bright) : 0;
-    if (pad_held(p)) {
-      c = c ? blend565(c, WHITE, 150) : RGB(180, 190, 205);
+    uint16_t c = cfg.pad_rgb[p]
+        ? bright565(cfg.pad_rgb[p], cfg.pad_bright)
+        : 0;
+
+    /* Custom MIDI-controlled blinking */
+    if (pad_blink[p]) {
+      uint32_t interval =
+          pad_blink[p] < 64 ? 500u : 125u;
+
+      if ((now / interval) % 2u) {
+        c = 0;
+      }
     }
+
+    /* Original pad press highlight */
+if (pad_held(p)) {
+  c = bright565(c, 128);
+}
+
     led_pad(p, c);
   }
 }
@@ -1074,8 +1094,10 @@ static void midi_in(void) {
           }
           cfg_changed();
         }
-      } else if (hi == 0xB0) {
-        if (d1 >= 20 && d1 < 36) {
+} else if (hi == 0xB0) {
+  if (d1 >= 40 && d1 < 56) {
+    pad_blink[d1 - 40] = d2;
+  } else if (d1 >= 20 && d1 < 36) {
           cfg.pad_rgb[d1 - 20] = d2 ? hsv565((uint32_t)d2 * 2u, 190, 235) : 0;
           cfg_changed();
         } else if (d1 == 16) {
@@ -1398,6 +1420,21 @@ static void refresh_dim(void) {
 /* ---- the panel */
 void setup(void) {
   cfg_load();
+    /* Custom pad colors */
+  static const uint16_t colors[8] = {
+    RGB(255, 0, 0),     // Red
+    RGB(255, 100, 0),   // Orange
+    RGB(255, 255, 0),   // Yellow
+    RGB(0, 255, 0),     // Green
+    RGB(0, 255, 255),   // Cyan
+    RGB(0, 60, 255),    // Blue
+    RGB(150, 0, 255),   // Purple
+    RGB(255, 0, 120)    // Pink
+  };
+
+  for (int p = 0; p < 16; p++) {
+    cfg.pad_rgb[p] = colors[p % 8];
+  }
   rows_build();
   for (int i = 0; i < N_KNOB; i++) {
     knob_val[i] = 64;
