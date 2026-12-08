@@ -86,8 +86,8 @@ int main(void) {
   eqi("key vel", msg[2], 101);
   eqi("key out of range", key_message(&km, 200, 100, 1, msg), 0);
   map_default(CTL_PAD, 3, 1, &m);
-  eqi("pad default type", m.type, MSG_NOTE);
-  eqi("pad default note", m.num, 39);
+  eqi("pad default type", m.type, MSG_CC);
+  eqi("pad default note", m.num, 105);
   eqi("pad default channel", m.chan, 1);
   map_default(CTL_KNOB, 1, 0, &m);
   eqi("knob default cc", m.num, 22);
