@@ -1431,7 +1431,10 @@ void setup(void) {
     RGB(150, 0, 255),   // Purple
     RGB(255, 0, 120)    // Pink
   };
-
+  /* Force all rotary encoders to relative mode */
+for (int i = 0; i < N_KNOB; i++) {
+  cfg.map[map_of(CTL_KNOB, i)].mode = MODE_REL;
+}
   for (int p = 0; p < 16; p++) {
     cfg.pad_rgb[p] = colors[p % 8];
   }
