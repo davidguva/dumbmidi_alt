@@ -623,25 +623,36 @@ static void build_note_text(void) {
 
 /* ---- the ambient layer: a slow, low-contrast drift behind the chord text (y 26..164).
  * amb_pass is 1 while an ambient frame is repainting that area: the text helpers then skip their
- * background clears, because the ambient layer has just painted it. */
+ * background clears, because the ambient layer has just painted it.
+ * Only the SMK-37's big screen carries it; the FM-1 keeps its plain background. */
+#if BOARD_SMK37
 static uint8_t amb_pass;
 static uint32_t amb_at;
+#endif
 
+/* the text helpers' background clear: an ambient frame has just painted the band, so the clear
+ * is skipped there only. Outside the band the background is always cleared. */
 static void bg_rect(int x, int y, int w, int h) {
-  if (!amb_pass) {
+  int skip = 0;
+#if BOARD_SMK37
+  skip = amb_pass && y >= 26 && y + h <= 164;
+#endif
+  if (!skip) {
     rect(x, y, w, h, C_BG);
   }
 }
 
+#if BOARD_SMK37
 static void draw_ambient(uint32_t t) {
   for (int y = 26; y < 164; y++) {
     uint32_t ph = t / 16u + (uint32_t)y * 3u;
     uint32_t tri = (ph & 255u) < 128u ? (ph & 255u) : 255u - (ph & 255u); /* 0..255 */
     rect(0, y, SCREEN_W, 1, blend565(C_BG, C_ACC, (int)(tri / 8u)));     /* at most 1/8 toward the accent */
   }
-  int ry = 26 + (int)((t / 40u) % 138u); /* one slow ribbon travelling down the area */
+  int ry = 26 + (int)((t / 40u) % 137u); /* one slow ribbon travelling down the area */
   rect(0, ry, SCREEN_W, 2, blend565(C_BG, C_ACC, 40));
 }
+#endif
 
 /* ---- the screen: menus get a small title; the performance page gets only what is needed */
 static void draw_header(void) {
@@ -976,28 +987,41 @@ static void ui_full(void) {
 }
 
 static void draw_perform(void) {
+  int pending = d_page || d_head || d_chord || d_notes || d_foot; /* a real redraw is owed */
+#if BOARD_SMK37
   uint32_t now = millis();
   int amb = DMB_AMBIENT && (now - amb_at >= 1000u / DMB_AMBIENT_FPS);
+#else
+  int amb = 0; /* the ambient layer is the SMK-37's */
+#endif
   if (d_page) {
     clear(C_BG);
   }
+#if BOARD_SMK37
   if (amb) {
     amb_pass = 1;
     draw_ambient(now);
     amb_at = now;
     d_chord = d_notes = d_foot = 1; /* the text goes back on top of the new background */
   }
+#endif
   if (d_page || d_chord || d_notes || d_pills || d_foot) {
     build_note_text();
   }
-  if (d_page || d_head || d_chord || d_notes || d_foot) {
+  if (pending) {
     draw_main_status();
+  }
+  if (pending || amb) {
     draw_main_chord();
     draw_main_notes();
     draw_main_cc();
+  }
+  if (pending) {
     draw_main_meter();
   }
+#if BOARD_SMK37
   amb_pass = 0;
+#endif
   if (d_batt) {
     draw_battery();
     d_batt = 0;

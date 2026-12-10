@@ -368,6 +368,9 @@ int main(void) {
   memcpy(before, fb, sizeof before);
   fb[10 * SCREEN_W + 100] = 0xF81Fu; /* a mark inside the strip: the redraw must wipe it */
   d_batt = 1;
+#if BOARD_SMK37
+  amb_at = millis(); /* no ambient frame inside this pass: the strip must be the only thing redrawn */
+#endif
   loop(); /* one battery-only pass: the page and the status strip are not dirty */
   if (outside_batt_changed(before)) {
     printf("battery: a redraw outside the icon's strip\n");
