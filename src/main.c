@@ -385,6 +385,9 @@ static void arp_tick(uint32_t now) {
 
 static void ui_note_dirty(void);
 static void ui_full(void);
+#if BOARD_SMK37
+static void ripple_spawn(int note, int vel); /* the stage band's note rings */
+#endif
 
 /* ---- what the screen shows */
 static uint8_t refs[128];
@@ -406,6 +409,9 @@ static void note_add(int n, int v) {
     last_vel = (uint8_t)(v > 127 ? 127 : v);
   }
   ui_note_dirty();
+#if BOARD_SMK37
+  ripple_spawn(n, v);
+#endif
 }
 
 static void note_del(int n) {
@@ -651,6 +657,90 @@ static void draw_ambient(uint32_t t) {
   }
   int ry = 26 + (int)((t / 40u) % 137u); /* one slow ribbon travelling down the area */
   rect(0, ry, SCREEN_W, 2, blend565(C_BG, C_ACC, 40));
+}
+#endif
+
+#if BOARD_SMK37
+/* ---- note-reactive ripples in the stage band (y 164..222): one ring per note-on, x from the pitch,
+ * colour from the pitch class, size and brightness from the velocity. Fixed pool, no allocation. */
+#define RIPPLE_MS 450u
+#define RIPPLE_Y0 164
+#define RIPPLE_Y1 222
+#define RIPPLE_CY 193
+
+typedef struct {
+  uint8_t on;
+  uint8_t note;
+  uint8_t vel;
+  uint32_t born;
+} ripple_t;
+
+static ripple_t ripples[DMB_RIPPLE_COUNT];
+static uint32_t rip_at;
+
+static void ripple_spawn(int note, int vel) {
+  if (!DMB_RIPPLES || note < 0 || note > 127) {
+    return;
+  }
+  int slot = 0;
+  uint32_t oldest = 0xFFFFFFFFu;
+  for (int i = 0; i < DMB_RIPPLE_COUNT; i++) {
+    if (!ripples[i].on) {
+      slot = i;
+      break;
+    }
+    if (ripples[i].born < oldest) {
+      oldest = ripples[i].born;
+      slot = i;
+    }
+  }
+  ripples[slot].on = 1;
+  ripples[slot].note = (uint8_t)note;
+  ripples[slot].vel = (uint8_t)(vel > 127 ? 127 : vel);
+  ripples[slot].born = millis();
+}
+
+/* a pixel clipped to the stage band */
+static void px_band(int x, int y, uint16_t c) {
+  if ((unsigned)x < SCREEN_W && y >= RIPPLE_Y0 && y < RIPPLE_Y1) {
+    pixel(x, y, c);
+  }
+}
+
+static void ring_band(int cx, int cy, int r, uint16_t c) { /* midpoint circle, clipped by px_band */
+  int x = r, y = 0, err = 1 - r;
+  while (x >= y) {
+    px_band(cx + x, cy + y, c), px_band(cx - x, cy + y, c);
+    px_band(cx + x, cy - y, c), px_band(cx - x, cy - y, c);
+    px_band(cx + y, cy + x, c), px_band(cx - y, cy + x, c);
+    px_band(cx + y, cy - x, c), px_band(cx - y, cy - x, c);
+    y++;
+    if (err < 0) {
+      err += 2 * y + 1;
+    } else {
+      x--;
+      err += 2 * (y - x) + 1;
+    }
+  }
+}
+
+static void draw_ripples(uint32_t now) {
+  rect(0, RIPPLE_Y0, SCREEN_W, RIPPLE_Y1 - RIPPLE_Y0, C_BG);
+  for (int i = 0; i < DMB_RIPPLE_COUNT; i++) {
+    if (!ripples[i].on) {
+      continue;
+    }
+    uint32_t age = now - ripples[i].born;
+    if (age >= RIPPLE_MS) {
+      ripples[i].on = 0;
+      continue;
+    }
+    int cx = 16 + ripples[i].note * (SCREEN_W - 32) / 127;
+    int r = 4 + (int)(age * (14u + ripples[i].vel / 6u) / RIPPLE_MS);
+    uint32_t fade = 255u - age * 200u / RIPPLE_MS; /* 255 -> 55 */
+    uint16_t col = bright565(hsv565((uint32_t)ripples[i].note * 2u, 200, 255), fade);
+    ring_band(cx, RIPPLE_CY, r, col);
+  }
 }
 #endif
 
@@ -1003,6 +1093,11 @@ static void draw_perform(void) {
     draw_ambient(now);
     amb_at = now;
     d_chord = d_notes = d_foot = 1; /* the text goes back on top of the new background */
+  }
+  /* the ripples get their own frame: never in the same pass as the ambient layer */
+  if (!amb && DMB_RIPPLES && (now - rip_at >= 1000u / DMB_RIPPLE_FPS)) {
+    draw_ripples(now);
+    rip_at = now;
   }
 #endif
   if (d_page || d_chord || d_notes || d_pills || d_foot) {
