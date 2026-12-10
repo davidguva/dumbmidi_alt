@@ -658,6 +658,10 @@ static void platform_poll(void) {
 #endif
 }
 
+int32_t battery_raw(void) {
+  return fm1_adc_read(FM1_ADC_BATT);
+}
+
 static void fm1_fault(const fm1_crash_t* c) {
   char b[12];
   uint32_t i, t0, v[3] = {c->vec, c->pc, c->rets};

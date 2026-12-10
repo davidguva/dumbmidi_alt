@@ -241,6 +241,10 @@ int button_released(int b) { return btns_rel >> b & 1u; }
 int32_t encoder(int e) { return (unsigned)e < ENC_COUNT ? encs[e] : 0; }
 uint32_t master_knob(void) { return 512; }
 
+/* ---- the battery: -1 until the test switches it on */
+static int32_t host_batt = -1;
+int32_t battery_raw(void) { return host_batt; }
+
 #include "../src/main.c"
 #include "../platform/src/aatext.c"
 

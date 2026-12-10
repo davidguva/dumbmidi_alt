@@ -152,6 +152,12 @@ enum {
 int32_t encoder(int e);
 uint32_t master_knob(void); /* the MASTER knob 0..1023; it is also the volume */
 
+/* ---- battery: the raw divider reading, 0..1023, or -1 when there is none (never sampled, or the
+ * conversion timed out). SMK-37: analog mux C, address 7. FM-1: PB1 on ADC channel 3. The divider ratio
+ * is not documented anywhere: the app maps raw values to a level with its own calibration constants.
+ * Poll it from loop(), a few times a second; it is not filtered. */
+int32_t battery_raw(void);
+
 /* ---- LEDs */
 void led_key(int k, int on);
 void led_button(int b, int on);
