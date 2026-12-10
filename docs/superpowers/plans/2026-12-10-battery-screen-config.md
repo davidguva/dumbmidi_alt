@@ -1,5 +1,23 @@
 # Battery Indicator, Livelier Screen, Build-Time Config — Implementation Plan
 
+> **As built (branch `feature/battery-screen-config`, 2026-12-10):** the code blocks below are the
+> plan, not the firmware. What shipped differs in these points:
+>
+> - the colours are per channel (`DMB_C_BG_R` / `_G` / `_B`), not the `DMB_C_*_RGB` shape the plan shows:
+>   `RGB(r, g, b)` counts its arguments before it expands them, so it cannot take one macro for three
+>   channels;
+> - the ambient layer repaints only its band (y 26..163), and the text helpers re-tint that band with the
+>   drift instead of clearing it flat, so the band keeps its colour while the unit is played;
+> - a ripple frame runs only while a ring is alive: the frame that retires the last ring still runs and
+>   leaves the band clean, and after that the band is not repainted until a new ring is spawned;
+> - the ambient layer and the ripples are the SMK-37's (`#if BOARD_SMK37`); the battery icon is on both
+>   boards;
+> - a ripple's brightness fades with the ring's age, not with its velocity (the plan's code, not the
+>   design spec's wording);
+> - the frame-cost model does not hold while playing: a note change dirties rows 0..239 (the whole screen,
+>   ~72 ms), and the two layers' flushes add up to ~74 % of the main loop's time, so the "~41 ms
+>   worst-case frame" only covers the ambient-only and ripple-only passes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a battery level icon, an ambient background with note-reactive ripples, and a `settings.json` → `src/app_config.h` build-time config to the DUMBMIDI firmware.

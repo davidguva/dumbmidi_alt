@@ -96,9 +96,9 @@ FX, ENV, LFO, SEQ, PLAY, REC on the FM-1.
 6. Changes save themselves after a couple of seconds of no changes. `GLO` goes back.
 
 Defaults: every control sends on channel 1. Keys play the keybed's notes (lowest key C3 on the SMK, F3 on the
-FM-1), pads CC 102-117, knobs CC 21-28 (bank A) and 31-38 (bank B), faders CC 7/11/91/93 (A) and 71/74/72/73 (B),
-buttons CC 41-46, the pitch wheel pitch bend, the mod wheel CC 1, the pedal CC 64. Each control's channel is editable
-in EDIT; SPLIT has its own lower/upper channels.
+FM-1), pads CC 102-117, knobs CC 21-28 (bank A) and 31-38 (bank B) on the SMK, 21-24 and 31-34 on the FM-1,
+faders CC 7/11/91/93 (A) and 71/74/72/73 (B), buttons CC 41-46, the pitch wheel pitch bend, the mod wheel CC 1,
+the pedal CC 64. Each control's channel is editable in EDIT; SPLIT has its own lower/upper channels.
 
 ## Arpeggiator, chord memory, scale
 
@@ -170,7 +170,7 @@ python tools/gen_config.py   # writes src/app_config.h (committed, so a plain ./
 
 | Section | Keys |
 | --- | --- |
-| `midi` | `channel` (1..16), `keys_base_note` (0..127), `pad_type` (`"cc"` or `"note"`), `pad_first` (0..112), `knob_cc_a_first` (0..120), `knob_cc_b_first` (0..120), `fader_cc` (8 numbers, 0..127), `button_cc_first` (0..122) |
+| `midi` | `channel` (1..16), `keys_base_note` (0..127), `pad_type` (`"cc"` or `"note"`), `pad_first` (0..112), `knob_cc_a_first` (0..120), `knob_cc_b_first` (0..120), `fader_cc` (8 numbers, 0..127, bank A then bank B), `button_cc_first` (0..122) |
 | `display` | `background`, `text`, `muted`, `accent` (each `[r, g, b]`, 0..255), `pad_brightness` (8..255), `ambient`, `ambient_fps` (1..15), `ripples`, `ripple_fps` (5..30), `ripple_count` (1..8) |
 | `startup` | `ble`, `arp`, `chord`, `scale`, `bpm` (40..240), `transpose` (-24..24) |
 
@@ -179,8 +179,9 @@ header untouched. These values are the factory defaults: settings saved in flash
 (`DMB_BUILD_ID` is a checksum of the generated header, so it changes whenever the header does), which resets
 them once.
 
-`midi` is the mapping every control starts from, `startup` the state the unit comes up in, `display` the look of
-the screen. `keys_base_note` is the SMK-37's lowest key; the FM-1 keeps its own (F3).
+`midi` is the mapping every control starts from (the wheels and the pedal keep their fixed defaults),
+`startup` the state the unit comes up in, `display` the look of the screen. `keys_base_note` is the
+SMK-37's lowest key; the FM-1 keeps its own (F3).
 
 One caveat: the MAP page's per-control "reset to default" (the EDIT reset) still restores the built-in table from
 `src/mapping.h`, not the values from `settings.json`. The boot-time defaults do come from `settings.json`.
@@ -194,18 +195,20 @@ samples 8 readings every 500 ms, uses the median, and maps the raw value to a pe
 than that (0% and 100% always show). The level is normal, low (30% or less) or critical (15% or less).
 
 The icon stays hidden until the first reading arrives. Normal is the muted colour, low is amber, critical is red
-and blinks at 2 Hz. Build with `BATT_DEBUG 1` to print the raw value next to the icon.
+and blinks at 2 Hz. Build with `-DBATT_DEBUG 1` (add it to `CFLAGS` in `tools/build.py`) to print the raw value in
+the icon's strip.
 
-The divider ratio is not documented anywhere, so the two constants at the top of `src/battery.h`
-(`BATT_RAW_FULL`, `BATT_RAW_EMPTY`) are placeholders until you measure them: build with `BATT_DEBUG 1`, note the
-raw value at full charge and at the cutoff, and put those two numbers in.
+The divider ratio is not documented anywhere, so the constants at the top of `src/battery.h` (`BATT_RAW_FULL`,
+`BATT_RAW_EMPTY`) are placeholders until you measure them — and they are per board: the SMK-37 reads an analog
+mux channel, the FM-1 reads PB1, so the two dividers need not match. Build with `-DBATT_DEBUG 1`, note the raw
+value at full charge and at the cutoff, and put those two numbers in, for the board you are holding.
 
 There is no charging indicator: no firmware reads the charger's status pins.
 
 ### Ambient background and ripples (SMK-37 only)
 
-Both are the SMK-37's: the FM-1 build has neither and behaves exactly as before. `display.ambient` and
-`display.ripples` turn them off.
+Both are the SMK-37's: the FM-1 build has neither layer (it does get the battery icon and the
+`settings.json` defaults). `display.ambient` and `display.ripples` turn them off.
 
 The ambient layer is a slow, low-contrast drift behind the chord and note text (the band from y 26 to 164),
 repainted at `ambient_fps` (8 by default).
@@ -215,6 +218,24 @@ from the pitch class, its size from the velocity. A ring grows and fades over 45
 them are alive at once (8 by default), and they are repainted at `ripple_fps` (25 by default). A ripple frame
 only runs while a ring is alive (the frame that retires the last ring still runs, and leaves the band clean), and
 never in the same frame as an ambient one.
+
+### Screen cost (calculated, not measured on hardware)
+
+The screen is flushed as one contiguous block of dirty rows, at about 0.3 ms per row:
+
+| What | Rows | Time |
+| --- | --- | --- |
+| an ambient frame (the band y 26..164) | 138 | ~41 ms |
+| a ripple frame (the band y 164..222) | 58 | ~17 ms |
+| a note change (status strip, band and meter) | 0..240 | ~72 ms |
+
+The two timer-driven layers never share a frame, but their times add up: while the unit is played an ambient
+frame every 125 ms (~41 ms) plus ripple frames every 40 ms (~17 ms) is ~92 ms of SPI per 125 ms window, about
+**74 % of the time the main loop is blocked**. A knob turn can therefore wait ~90 ms before its MIDI goes out.
+
+These numbers are calculated from the row counts and the ~0.3 ms per row; they have not been measured on a unit.
+If the latency matters more than the look, `display.ambient` and `display.ripples` turn the two layers off in
+`settings.json`.
 
 ## Licence
 
