@@ -152,10 +152,11 @@ enum {
 int32_t encoder(int e);
 uint32_t master_knob(void); /* the MASTER knob 0..1023; it is also the volume */
 
-/* ---- battery: the raw divider reading, 0..1023, or -1 when there is none (never sampled, or the
- * conversion timed out). SMK-37: analog mux C, address 7. FM-1: PB1 on ADC channel 3. The divider ratio
- * is not documented anywhere: the app maps raw values to a level with its own calibration constants.
- * Poll it from loop(), a few times a second; it is not filtered. */
+/* ---- battery: the raw divider reading, 0..1023 (0 is a real reading: a drained cell), or -1 when there
+ * is none. SMK-37: analog mux C, address 7: the ISR's most recent sample, -1 until the first one lands.
+ * FM-1: PB1 on ADC channel 3: a fresh conversion on every call, -1 when the conversion timed out. The
+ * divider ratio is not documented anywhere: the app maps raw values to a level with its own calibration
+ * constants. Poll it from loop(), a few times a second; it is not filtered. */
 int32_t battery_raw(void);
 
 /* ---- LEDs */

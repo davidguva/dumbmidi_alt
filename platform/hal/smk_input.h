@@ -142,6 +142,10 @@ static volatile struct {
     uint32_t frames;
 } fm1_in;
 
+/* the battery (mux C address 7): 1 = the ISR has stored a sample. The raw value can be 0 (a drained
+ * cell), so "have we ever read it" needs a flag of its own: fm1_in.batt alone cannot say. */
+static volatile uint8_t smk_batt_seen;
+
 /* pad events for an app that handles the pads itself (smk_pad_events = 1, e.g. a step sequencer's pads): hardware pad << 8 |
  * velocity, 0 = released; no note bits then */
 static volatile uint8_t smk_pad_events;
@@ -559,6 +563,7 @@ static void smk__analog(uint32_t slot, uint32_t raw)
         fm1_in.pedal = (uint16_t)raw;
     } else {
         fm1_in.batt = (uint16_t)raw;
+        smk_batt_seen = 1;
     }
 }
 
@@ -715,7 +720,7 @@ static int32_t fm1_enc_take(uint32_t e);
 static int32_t fm1_adc_read(uint32_t ch)
 {
     if (ch == FM1_ADC_BATT)
-        return fm1_in.batt ? (int32_t)fm1_in.batt : -1;
+        return smk_batt_seen ? (int32_t)fm1_in.batt : -1;
     if (ch == FM1_ADC_MASTER) {
         smk_master += fm1_enc_take(SMK_ENC_MASTER) * 24;
         smk_master = smk_master < 0 ? 0 : smk_master > 1023 ? 1023 : smk_master;
