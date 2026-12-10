@@ -57,7 +57,14 @@ def flag(v, what):
 def rgb(v, what):
     if not isinstance(v, list) or len(v) != 3:
         fail(f"{what} must be [r, g, b]")
-    return ", ".join(str(num(c, 0, 255, f"{what} channel")) for c in v)
+    return [num(c, 0, 255, f"{what} channel") for c in v]
+
+
+def rgb_defines(prefix, v, what):
+    """one define per channel: RGB(r, g, b) counts its arguments before it expands them, so it
+    cannot take a single macro that holds the three channels"""
+    r, g, b = rgb(v, what)
+    return [f"#define {prefix}_R {r}", f"#define {prefix}_G {g}", f"#define {prefix}_B {b}"]
 
 
 def main():
@@ -111,10 +118,10 @@ def main():
         f"#define DMB_FADER_CC {{ {fader_cc} }}",
         f"#define DMB_BUTTON_CC_FIRST {btn}",
         "",
-        f"#define DMB_C_BG_RGB {rgb(d['background'], 'display.background')}",
-        f"#define DMB_C_TXT_RGB {rgb(d['text'], 'display.text')}",
-        f"#define DMB_C_MUT_RGB {rgb(d['muted'], 'display.muted')}",
-        f"#define DMB_C_ACC_RGB {rgb(d['accent'], 'display.accent')}",
+        *rgb_defines("DMB_C_BG", d["background"], "display.background"),
+        *rgb_defines("DMB_C_TXT", d["text"], "display.text"),
+        *rgb_defines("DMB_C_MUT", d["muted"], "display.muted"),
+        *rgb_defines("DMB_C_ACC", d["accent"], "display.accent"),
         f"#define DMB_PAD_BRIGHT {pad_bright}",
         f"#define DMB_AMBIENT {flag(d['ambient'], 'display.ambient')}",
         f"#define DMB_AMBIENT_FPS {amb_fps}",

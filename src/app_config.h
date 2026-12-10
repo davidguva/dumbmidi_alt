@@ -11,10 +11,18 @@
 #define DMB_FADER_CC { 7, 11, 91, 93, 71, 74, 72, 73 }
 #define DMB_BUTTON_CC_FIRST 41
 
-#define DMB_C_BG_RGB 8, 10, 14
-#define DMB_C_TXT_RGB 232, 238, 246
-#define DMB_C_MUT_RGB 112, 124, 142
-#define DMB_C_ACC_RGB 64, 224, 196
+#define DMB_C_BG_R 8
+#define DMB_C_BG_G 10
+#define DMB_C_BG_B 14
+#define DMB_C_TXT_R 232
+#define DMB_C_TXT_G 238
+#define DMB_C_TXT_B 246
+#define DMB_C_MUT_R 112
+#define DMB_C_MUT_G 124
+#define DMB_C_MUT_B 142
+#define DMB_C_ACC_R 64
+#define DMB_C_ACC_G 224
+#define DMB_C_ACC_B 196
 #define DMB_PAD_BRIGHT 150
 #define DMB_AMBIENT 1
 #define DMB_AMBIENT_FPS 8
@@ -28,4 +36,4 @@
 #define DMB_START_SCALE 0
 #define DMB_START_BPM 120
 #define DMB_START_TRANSPOSE 0
-#define DMB_BUILD_ID 0x656C
+#define DMB_BUILD_ID 0x5FAD

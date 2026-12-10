@@ -42,17 +42,41 @@
 #ifndef DMB_BUTTON_CC_FIRST
 #define DMB_BUTTON_CC_FIRST 41
 #endif
-#ifndef DMB_C_BG_RGB
-#define DMB_C_BG_RGB 8, 10, 14
+#ifndef DMB_C_BG_R
+#define DMB_C_BG_R 8
 #endif
-#ifndef DMB_C_TXT_RGB
-#define DMB_C_TXT_RGB 232, 238, 246
+#ifndef DMB_C_BG_G
+#define DMB_C_BG_G 10
 #endif
-#ifndef DMB_C_MUT_RGB
-#define DMB_C_MUT_RGB 112, 124, 142
+#ifndef DMB_C_BG_B
+#define DMB_C_BG_B 14
 #endif
-#ifndef DMB_C_ACC_RGB
-#define DMB_C_ACC_RGB 64, 224, 196
+#ifndef DMB_C_TXT_R
+#define DMB_C_TXT_R 232
+#endif
+#ifndef DMB_C_TXT_G
+#define DMB_C_TXT_G 238
+#endif
+#ifndef DMB_C_TXT_B
+#define DMB_C_TXT_B 246
+#endif
+#ifndef DMB_C_MUT_R
+#define DMB_C_MUT_R 112
+#endif
+#ifndef DMB_C_MUT_G
+#define DMB_C_MUT_G 124
+#endif
+#ifndef DMB_C_MUT_B
+#define DMB_C_MUT_B 142
+#endif
+#ifndef DMB_C_ACC_R
+#define DMB_C_ACC_R 64
+#endif
+#ifndef DMB_C_ACC_G
+#define DMB_C_ACC_G 224
+#endif
+#ifndef DMB_C_ACC_B
+#define DMB_C_ACC_B 196
 #endif
 #ifndef DMB_PAD_BRIGHT
 #define DMB_PAD_BRIGHT 150
@@ -95,12 +119,12 @@
 #endif
 
 /* ---- the look: near-black, one accent, colour by pitch class */
-#define C_BG RGB(DMB_C_BG_RGB)
+#define C_BG RGB(DMB_C_BG_R, DMB_C_BG_G, DMB_C_BG_B)
 #define C_CARD RGB(19, 23, 30)
 #define C_LINE RGB(38, 45, 56)
-#define C_TXT RGB(DMB_C_TXT_RGB)
-#define C_MUT RGB(DMB_C_MUT_RGB)
-#define C_ACC RGB(DMB_C_ACC_RGB)
+#define C_TXT RGB(DMB_C_TXT_R, DMB_C_TXT_G, DMB_C_TXT_B)
+#define C_MUT RGB(DMB_C_MUT_R, DMB_C_MUT_G, DMB_C_MUT_B)
+#define C_ACC RGB(DMB_C_ACC_R, DMB_C_ACC_G, DMB_C_ACC_B)
 #define C_SEL RGB(14, 46, 48)
 #define C_BATT_LOW RGB(255, 170, 40)
 #define C_BATT_CRIT RGB(255, 70, 60)
