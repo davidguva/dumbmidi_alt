@@ -1,0 +1,32 @@
+{
+  "midi": {
+    "channel": 1,
+    "keys_base_note": 48,
+    "pad_type": "cc",
+    "pad_first": 102,
+    "knob_cc_a_first": 21,
+    "knob_cc_b_first": 31,
+    "fader_cc": [7, 11, 91, 93, 71, 74, 72, 73],
+    "button_cc_first": 41
+  },
+  "display": {
+    "background": [8, 10, 14],
+    "text": [232, 238, 246],
+    "muted": [112, 124, 142],
+    "accent": [64, 224, 196],
+    "pad_brightness": 150,
+    "ambient": true,
+    "ambient_fps": 8,
+    "ripples": true,
+    "ripple_fps": 25,
+    "ripple_count": 8
+  },
+  "startup": {
+    "ble": true,
+    "arp": false,
+    "chord": false,
+    "scale": false,
+    "bpm": 120,
+    "transpose": 0
+  }
+}
