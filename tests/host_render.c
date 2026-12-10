@@ -269,6 +269,22 @@ static int outside_batt_changed(const uint16_t* before) {
   }
   return 0;
 }
+#if BOARD_SMK37
+/* a frame may only change the rows it owns: outside y0..y1 nothing may move */
+static int changed_outside(int y0, int y1, const uint16_t* before) {
+  for (int y = 0; y < SCREEN_H; y++) {
+    if (y >= y0 && y <= y1) {
+      continue;
+    }
+    for (int x = 0; x < SCREEN_W; x++) {
+      if (fb[y * SCREEN_W + x] != before[y * SCREEN_W + x]) {
+        return 1;
+      }
+    }
+  }
+  return 0;
+}
+#endif
 static int sent_note(int note) {
   for (int i = 0; i < sent_count && i < 64; i++)
     if (sent[i][0] == 0x90 && sent[i][1] == note && sent[i][2])
@@ -382,8 +398,58 @@ int main(void) {
     return 1;
   }
 
+#if BOARD_SMK37
+  /* the region isolation: an ambient frame paints only the band (y 26..163), a ripple frame only
+   * the stage band (y 164..221). Nothing else may move while they run. */
+  {
+    uint8_t keep_state = batt_state;
+    uint8_t keep_pct = batt_pct_shown;
+
+    /* a quiet screen: no battery redraw, no toast, nothing else pending */
+    batt_state = BATT_NORMAL;
+    batt_changed = 0;
+    batt_next = millis() + 10000u;
+    batt_pct_shown = 80;
+    saved_at = 0;
+    cc_at = 0;
+    d_page = d_chord = d_notes = d_pills = d_foot = d_head = 0;
+    d_batt = 0;
+    loop(); /* one quiet pass: the toast's own flag clears itself here */
+    d_page = d_chord = d_notes = d_pills = d_foot = d_head = 0;
+    d_batt = 0;
+
+    /* an ambient frame: only the band may change */
+    amb_at = millis() - 1000u;   /* due */
+    rip_at = millis() + 10000u;  /* and no ripple frame */
+    memcpy(before, fb, sizeof before);
+    loop();
+    if (changed_outside(26, 163, before)) {
+      printf("the ambient frame painted outside the band\n");
+      return 1;
+    }
+
+    /* a ripple frame: only the stage band may change */
+    d_page = d_chord = d_notes = d_pills = d_foot = d_head = 0;
+    d_batt = 0;
+    ripple_spawn(60, 100);    /* a ring is alive */
+    amb_at = millis();        /* no ambient frame */
+    rip_at = millis() - 1000u; /* due */
+    memcpy(before, fb, sizeof before);
+    loop();
+    if (changed_outside(164, 221, before)) {
+      printf("the ripple frame painted outside the stage band\n");
+      return 1;
+    }
+
+    batt_state = keep_state;
+    batt_pct_shown = keep_pct;
+    batt_next = millis() + 100u;
+  }
+#endif
+
   /* C4 E4 G4 B4: a maj7. The SMK's key 12 is C4 (key 0 = C3); the FM-1's key 12 is C4 too (key 0 = F3) */
   int base = BOARD_SMK37 ? 12 : 7; /* key 0 = C3 / F3; both reach C4 here */
+  int key_base = BOARD_SMK37 ? DMB_KEYS_BASE_NOTE : key_base_note(); /* the config's base note; the FM-1 keeps its own */
   press_key(base + 0);             /* C */
   press_key(base + 4);             /* E */
   press_key(base + 7);             /* G */
@@ -398,12 +464,8 @@ int main(void) {
     printf("notes: %s\n", notes_txt);
     return 1;
   }
-  int base_note = BOARD_SMK37 ? 60 : 53 + (12 - 7);
-  (void)base_note;
   for (int i = 0; i < 4; i++) {
-    int note = (BOARD_SMK37 ? 48 : 53) + base + (i == 0 ? 0 : i == 1 ? 4
-                                                          : i == 2   ? 7
-                                                                     : 11);
+    int note = key_base + base + (i == 0 ? 0 : i == 1 ? 4 : i == 2 ? 7 : 11);
     if (!sent_note(note)) {
       printf("no note on %d in the MIDI out\n", note);
       return 1;
@@ -508,7 +570,7 @@ int main(void) {
   int mark = sent_count;
   press_key(base + 0);
   tick();
-  int c0 = (BOARD_SMK37 ? 48 : 53) + base + 0;
+  int c0 = key_base + base + 0;
   if (!sent_after(mark, c0) || !sent_after(mark, c0 + 4) || !sent_after(mark, c0 + 7)) {
     printf("chord memory did not send the shape\n");
     return 1;
@@ -578,8 +640,8 @@ int main(void) {
     encs[ENC_MASTER] = 1;
     tick();
     int v = -1;
-    if (!sent_cc_after(mark, 31, &v)) {
-      printf("knob bank B did not send CC31\n");
+    if (!sent_cc_after(mark, DMB_KNOB_CC_B_FIRST, &v)) {
+      printf("knob bank B did not send CC%d\n", DMB_KNOB_CC_B_FIRST);
       return 1;
     }
     ppm("build/host-cc.ppm");
