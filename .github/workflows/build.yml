@@ -16,6 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: tests/run.sh
+      - name: the committed config header matches settings.json
+        run: tests/check_config.sh
       - run: ./fm1 build
       - uses: actions/upload-artifact@v4
         with:

@@ -15,133 +15,133 @@ SRC = ROOT / "settings.json"
 OUT = ROOT / "src" / "app_config.h"
 
 SCHEMA = {
-    "midi": ["channel", "keys_base_note", "pad_type", "pad_first", "knob_cc_a_first", "knob_cc_b_first",
-             "fader_cc", "button_cc_first"],
-    "display": ["background", "text", "muted", "accent", "pad_brightness", "ambient", "ambient_fps",
-                "ripples", "ripple_fps", "ripple_count"],
-    "startup": ["ble", "arp", "chord", "scale", "bpm", "transpose"],
+  "midi": ["channel", "keys_base_note", "pad_type", "pad_first", "knob_cc_a_first", "knob_cc_b_first",
+           "fader_cc", "button_cc_first"],
+  "display": ["background", "text", "muted", "accent", "pad_brightness", "ambient", "ambient_fps",
+              "ripples", "ripple_fps", "ripple_count"],
+  "startup": ["ble", "arp", "chord", "scale", "bpm", "transpose"],
 }
 
 
 def fail(msg):
-    raise SystemExit(f"settings.json: {msg}")
+  raise SystemExit(f"settings.json: {msg}")
 
 
 def section(cfg, name):
-    s = cfg.get(name)
-    if not isinstance(s, dict):
-        fail(f'"{name}" must be an object')
-    bad = sorted(set(s) - set(SCHEMA[name]))
-    if bad:
-        fail(f'unknown key in "{name}": {", ".join(bad)}')
-    missing = sorted(set(SCHEMA[name]) - set(s))
-    if missing:
-        fail(f'missing key in "{name}": {", ".join(missing)}')
-    return s
+  s = cfg.get(name)
+  if not isinstance(s, dict):
+    fail(f'"{name}" must be an object')
+  bad = sorted(set(s) - set(SCHEMA[name]))
+  if bad:
+    fail(f'unknown key in "{name}": {", ".join(bad)}')
+  missing = sorted(set(SCHEMA[name]) - set(s))
+  if missing:
+    fail(f'missing key in "{name}": {", ".join(missing)}')
+  return s
 
 
 def num(v, lo, hi, what):
-    if isinstance(v, bool) or not isinstance(v, int):
-        fail(f"{what} must be an integer")
-    if not lo <= v <= hi:
-        fail(f"{what} must be {lo}..{hi}, got {v}")
-    return v
+  if isinstance(v, bool) or not isinstance(v, int):
+    fail(f"{what} must be an integer")
+  if not lo <= v <= hi:
+    fail(f"{what} must be {lo}..{hi}, got {v}")
+  return v
 
 
 def flag(v, what):
-    if not isinstance(v, bool):
-        fail(f"{what} must be true or false")
-    return 1 if v else 0
+  if not isinstance(v, bool):
+    fail(f"{what} must be true or false")
+  return 1 if v else 0
 
 
 def rgb(v, what):
-    if not isinstance(v, list) or len(v) != 3:
-        fail(f"{what} must be [r, g, b]")
-    return [num(c, 0, 255, f"{what} channel") for c in v]
+  if not isinstance(v, list) or len(v) != 3:
+    fail(f"{what} must be [r, g, b]")
+  return [num(c, 0, 255, f"{what} channel") for c in v]
 
 
 def rgb_defines(prefix, v, what):
-    """one define per channel: RGB(r, g, b) counts its arguments before it expands them, so it
-    cannot take a single macro that holds the three channels"""
-    r, g, b = rgb(v, what)
-    return [f"#define {prefix}_R {r}", f"#define {prefix}_G {g}", f"#define {prefix}_B {b}"]
+  """one define per channel: RGB(r, g, b) counts its arguments before it expands them, so it
+  cannot take a single macro that holds the three channels"""
+  r, g, b = rgb(v, what)
+  return [f"#define {prefix}_R {r}", f"#define {prefix}_G {g}", f"#define {prefix}_B {b}"]
 
 
 def main():
-    try:
-        cfg = json.loads(SRC.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        fail("file not found")
-    except json.JSONDecodeError as e:
-        fail(f"not valid JSON: {e}")
-    if not isinstance(cfg, dict):
-        fail("the top level must be an object")
-    bad = sorted(set(cfg) - set(SCHEMA))
-    if bad:
-        fail(f"unknown section: {', '.join(bad)}")
+  try:
+    cfg = json.loads(SRC.read_text(encoding="utf-8"))
+  except FileNotFoundError:
+    fail("file not found")
+  except json.JSONDecodeError as e:
+    fail(f"not valid JSON: {e}")
+  if not isinstance(cfg, dict):
+    fail("the top level must be an object")
+  bad = sorted(set(cfg) - set(SCHEMA))
+  if bad:
+    fail(f"unknown section: {', '.join(bad)}")
 
-    m, d, s = section(cfg, "midi"), section(cfg, "display"), section(cfg, "startup")
+  m, d, s = section(cfg, "midi"), section(cfg, "display"), section(cfg, "startup")
 
-    channel = num(m["channel"], 1, 16, "midi.channel")
-    keys = num(m["keys_base_note"], 0, 127, "midi.keys_base_note")
-    if m["pad_type"] not in ("cc", "note"):
-        fail('midi.pad_type must be "cc" or "note"')
-    pad_note = 1 if m["pad_type"] == "note" else 0
-    pad_first = num(m["pad_first"], 0, 112, "midi.pad_first")  # 16 pads: the last one must stay <= 127
-    ka = num(m["knob_cc_a_first"], 0, 120, "midi.knob_cc_a_first")  # 8 knobs
-    kb = num(m["knob_cc_b_first"], 0, 120, "midi.knob_cc_b_first")
-    faders = m["fader_cc"]
-    if not isinstance(faders, list) or len(faders) != 8:
-        fail("midi.fader_cc must be a list of 8 numbers (bank A then bank B)")
-    fader_cc = ", ".join(str(num(v, 0, 127, "midi.fader_cc entry")) for v in faders)
-    btn = num(m["button_cc_first"], 0, 122, "midi.button_cc_first")  # 6 buttons
+  channel = num(m["channel"], 1, 16, "midi.channel")
+  keys = num(m["keys_base_note"], 0, 127, "midi.keys_base_note")
+  if m["pad_type"] not in ("cc", "note"):
+    fail('midi.pad_type must be "cc" or "note"')
+  pad_note = 1 if m["pad_type"] == "note" else 0
+  pad_first = num(m["pad_first"], 0, 112, "midi.pad_first")  # 16 pads: the last one must stay <= 127
+  ka = num(m["knob_cc_a_first"], 0, 120, "midi.knob_cc_a_first")  # 8 knobs
+  kb = num(m["knob_cc_b_first"], 0, 120, "midi.knob_cc_b_first")
+  faders = m["fader_cc"]
+  if not isinstance(faders, list) or len(faders) != 8:
+    fail("midi.fader_cc must be a list of 8 numbers (bank A then bank B)")
+  fader_cc = ", ".join(str(num(v, 0, 127, "midi.fader_cc entry")) for v in faders)
+  btn = num(m["button_cc_first"], 0, 122, "midi.button_cc_first")  # 6 buttons
 
-    pad_bright = num(d["pad_brightness"], 8, 255, "display.pad_brightness")
-    amb_fps = num(d["ambient_fps"], 1, 15, "display.ambient_fps")
-    rip_fps = num(d["ripple_fps"], 5, 30, "display.ripple_fps")
-    rip_n = num(d["ripple_count"], 1, 8, "display.ripple_count")
+  pad_bright = num(d["pad_brightness"], 8, 255, "display.pad_brightness")
+  amb_fps = num(d["ambient_fps"], 1, 15, "display.ambient_fps")
+  rip_fps = num(d["ripple_fps"], 5, 30, "display.ripple_fps")
+  rip_n = num(d["ripple_count"], 1, 8, "display.ripple_count")
 
-    bpm = num(s["bpm"], 40, 240, "startup.bpm")
-    transpose = num(s["transpose"], -24, 24, "startup.transpose")
+  bpm = num(s["bpm"], 40, 240, "startup.bpm")
+  transpose = num(s["transpose"], -24, 24, "startup.transpose")
 
-    lines = [
-        "/* Generated by tools/gen_config.py from settings.json. Do not edit: change settings.json and re-run.",
-        " * python tools/gen_config.py */",
-        "#pragma once",
-        "",
-        f"#define DMB_MIDI_CHANNEL {channel}",
-        f"#define DMB_KEYS_BASE_NOTE {keys}",
-        f"#define DMB_PAD_TYPE_NOTE {pad_note}",
-        f"#define DMB_PAD_FIRST {pad_first}",
-        f"#define DMB_KNOB_CC_A_FIRST {ka}",
-        f"#define DMB_KNOB_CC_B_FIRST {kb}",
-        f"#define DMB_FADER_CC {{ {fader_cc} }}",
-        f"#define DMB_BUTTON_CC_FIRST {btn}",
-        "",
-        *rgb_defines("DMB_C_BG", d["background"], "display.background"),
-        *rgb_defines("DMB_C_TXT", d["text"], "display.text"),
-        *rgb_defines("DMB_C_MUT", d["muted"], "display.muted"),
-        *rgb_defines("DMB_C_ACC", d["accent"], "display.accent"),
-        f"#define DMB_PAD_BRIGHT {pad_bright}",
-        f"#define DMB_AMBIENT {flag(d['ambient'], 'display.ambient')}",
-        f"#define DMB_AMBIENT_FPS {amb_fps}",
-        f"#define DMB_RIPPLES {flag(d['ripples'], 'display.ripples')}",
-        f"#define DMB_RIPPLE_FPS {rip_fps}",
-        f"#define DMB_RIPPLE_COUNT {rip_n}",
-        "",
-        f"#define DMB_START_BLE {flag(s['ble'], 'startup.ble')}",
-        f"#define DMB_START_ARP {flag(s['arp'], 'startup.arp')}",
-        f"#define DMB_START_CHORD {flag(s['chord'], 'startup.chord')}",
-        f"#define DMB_START_SCALE {flag(s['scale'], 'startup.scale')}",
-        f"#define DMB_START_BPM {bpm}",
-        f"#define DMB_START_TRANSPOSE {transpose}",
-        "",
-    ]
-    body = "\n".join(lines)
-    build_id = zlib.crc32(body.encode("utf-8")) & 0xFFFF
-    OUT.write_text(body + f"#define DMB_BUILD_ID 0x{build_id:04X}\n", encoding="utf-8", newline="\n")
-    print(f"wrote {OUT.relative_to(ROOT)} (build id 0x{build_id:04X})")
+  lines = [
+    "/* Generated by tools/gen_config.py from settings.json. Do not edit: change settings.json and re-run.",
+    " * python tools/gen_config.py */",
+    "#pragma once",
+    "",
+    f"#define DMB_MIDI_CHANNEL {channel}",
+    f"#define DMB_KEYS_BASE_NOTE {keys}",
+    f"#define DMB_PAD_TYPE_NOTE {pad_note}",
+    f"#define DMB_PAD_FIRST {pad_first}",
+    f"#define DMB_KNOB_CC_A_FIRST {ka}",
+    f"#define DMB_KNOB_CC_B_FIRST {kb}",
+    f"#define DMB_FADER_CC {{ {fader_cc} }}",
+    f"#define DMB_BUTTON_CC_FIRST {btn}",
+    "",
+    *rgb_defines("DMB_C_BG", d["background"], "display.background"),
+    *rgb_defines("DMB_C_TXT", d["text"], "display.text"),
+    *rgb_defines("DMB_C_MUT", d["muted"], "display.muted"),
+    *rgb_defines("DMB_C_ACC", d["accent"], "display.accent"),
+    f"#define DMB_PAD_BRIGHT {pad_bright}",
+    f"#define DMB_AMBIENT {flag(d['ambient'], 'display.ambient')}",
+    f"#define DMB_AMBIENT_FPS {amb_fps}",
+    f"#define DMB_RIPPLES {flag(d['ripples'], 'display.ripples')}",
+    f"#define DMB_RIPPLE_FPS {rip_fps}",
+    f"#define DMB_RIPPLE_COUNT {rip_n}",
+    "",
+    f"#define DMB_START_BLE {flag(s['ble'], 'startup.ble')}",
+    f"#define DMB_START_ARP {flag(s['arp'], 'startup.arp')}",
+    f"#define DMB_START_CHORD {flag(s['chord'], 'startup.chord')}",
+    f"#define DMB_START_SCALE {flag(s['scale'], 'startup.scale')}",
+    f"#define DMB_START_BPM {bpm}",
+    f"#define DMB_START_TRANSPOSE {transpose}",
+    "",
+  ]
+  body = "\n".join(lines)
+  build_id = zlib.crc32(body.encode("utf-8")) & 0xFFFF
+  OUT.write_text(body + f"#define DMB_BUILD_ID 0x{build_id:04X}\n", encoding="utf-8", newline="\n")
+  print(f"wrote {OUT.relative_to(ROOT)} (build id 0x{build_id:04X})")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+  sys.exit(main())
