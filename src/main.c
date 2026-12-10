@@ -15,7 +15,14 @@
 #include "chord.h"
 #include "mapping.h"
 #include "battery.h"
+/* the generated header may be missing: the fallbacks below then hold today's behaviour */
+#if defined(__has_include)
+#if __has_include("app_config.h")
 #include "app_config.h"
+#endif
+#else
+#include "app_config.h"
+#endif
 
 /* every setting falls back to today's behaviour when the generated header is missing or partial */
 #ifndef DMB_MIDI_CHANNEL
@@ -658,26 +665,41 @@ static void build_note_text(void) {
 #if BOARD_SMK37
 static uint8_t amb_pass;
 static uint32_t amb_at;
+
+/* the drift's colour in one row: at most 1/8 of the way from the background to the accent */
+static uint16_t ambient_row(int y, uint32_t t) {
+  uint32_t ph = t / 16u + (uint32_t)y * 3u;
+  uint32_t tri = (ph & 255u) < 128u ? (ph & 255u) : 255u - (ph & 255u); /* 0..255 */
+  return blend565(C_BG, C_ACC, (int)(tri / 8u));
+}
 #endif
 
-/* the text helpers' background clear: an ambient frame has just painted the band, so the clear
- * is skipped there only. Outside the band the background is always cleared. */
+/* the text helpers' background clear. Outside the band the background is always cleared. Inside it
+ * the ambient lives: an ambient frame has just painted the band, so the clear is skipped there, and
+ * any other redraw re-tints the band with the drift as it is now, so the band keeps its colour
+ * instead of going flat while the unit is played. */
 static void bg_rect(int x, int y, int w, int h) {
-  int skip = 0;
 #if BOARD_SMK37
-  skip = amb_pass && y >= 26 && y + h <= 164;
-#endif
-  if (!skip) {
-    rect(x, y, w, h, C_BG);
+  if (y >= 26 && y + h <= 164) { /* inside the ambient band */
+    if (amb_pass) {
+      return; /* an ambient frame has just painted it */
+    }
+    if (DMB_AMBIENT) {
+      uint32_t t = millis();
+      for (int j = y; j < y + h; j++) {
+        rect(x, j, w, 1, ambient_row(j, t));
+      }
+      return;
+    }
   }
+#endif
+  rect(x, y, w, h, C_BG);
 }
 
 #if BOARD_SMK37
 static void draw_ambient(uint32_t t) {
   for (int y = 26; y < 164; y++) {
-    uint32_t ph = t / 16u + (uint32_t)y * 3u;
-    uint32_t tri = (ph & 255u) < 128u ? (ph & 255u) : 255u - (ph & 255u); /* 0..255 */
-    rect(0, y, SCREEN_W, 1, blend565(C_BG, C_ACC, (int)(tri / 8u)));     /* at most 1/8 toward the accent */
+    rect(0, y, SCREEN_W, 1, ambient_row(y, t)); /* at most 1/8 toward the accent */
   }
   int ry = 26 + (int)((t / 40u) % 137u); /* one slow ribbon travelling down the area */
   rect(0, ry, SCREEN_W, 2, blend565(C_BG, C_ACC, 40));
@@ -686,7 +708,8 @@ static void draw_ambient(uint32_t t) {
 
 #if BOARD_SMK37
 /* ---- note-reactive ripples in the stage band (y 164..222): one ring per note-on, x from the pitch,
- * colour from the pitch class, size and brightness from the velocity. Fixed pool, no allocation. */
+ * colour from the pitch class, size from the velocity (the brightness fades with the ring's age).
+ * Fixed pool, no allocation. */
 #define RIPPLE_MS 450u
 #define RIPPLE_Y0 164
 #define RIPPLE_Y1 222
@@ -804,7 +827,11 @@ static void draw_battery(void) {
     return; /* 2 Hz blink while critical */
   }
   uint16_t col = batt_state == BATT_CRITICAL ? C_BATT_CRIT : batt_state == BATT_LOW ? C_BATT_LOW : C_MUT;
+#if BATT_DEBUG
+  const int x = 90, y = 0, w = 24, h = 11; /* the icon moves up: the raw value goes under it */
+#else
   const int x = 96, y = 7, w = 24, h = 11;
+#endif
   frame(x, y, w, h, col);
   rect(x + w, y + 3, 2, 5, col); /* the nub */
   int segs = (batt_pct_shown * 4 + 99) / 100; /* 0..4 */
@@ -814,7 +841,7 @@ static void draw_battery(void) {
 #if BATT_DEBUG
   char b[12];
   format_int(b, batt_raw);
-  aa_text(x + w + 6, 1, b, C_MUT, AA_SMALL);
+  aa_text(94, 10, b, C_MUT, AA_SMALL); /* inside the strip (x 88..135), never over the mode letters */
 #endif
 }
 
@@ -850,7 +877,7 @@ static void draw_main_status(void) {
 }
 
 static void draw_main_chord(void) {
-  bg_rect(0, 26, SCREEN_W, 74);
+  bg_rect(0, 26, SCREEN_W, 78); /* 26..103: the whole band, no gap left for a stale tint */
   if (chord_txt[0]) {
     int face = AA_BIG;
     if (aa_width(chord_txt, face) > SCREEN_W - 16) {
@@ -865,7 +892,7 @@ static void draw_main_chord(void) {
 }
 
 static void draw_main_notes(void) {
-  bg_rect(0, 104, SCREEN_W, 30);
+  bg_rect(0, 104, SCREEN_W, 36); /* 104..139: up to the CC row, no gap */
   if (notes_txt[0]) {
     aa_text_c(0, 110, SCREEN_W, notes_txt, C_MUT, AA_SMALL);
   }

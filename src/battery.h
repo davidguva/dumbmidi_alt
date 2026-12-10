@@ -2,14 +2,25 @@
 #pragma once
 #include <stdint.h>
 
-/* CALIBRATION: placeholders. Measure both on a real unit (BATT_DEBUG 1 shows the raw value on screen):
- * charge the pack fully and note the raw value -> BATT_RAW_FULL; let it run down to the cutoff and note
- * the raw value -> BATT_RAW_EMPTY. No public firmware documents this divider. */
+/* CALIBRATION: placeholders, and they are per board: the SMK-37 reads a mux channel, the FM-1 reads
+ * PB1, and the two dividers need not match. Measure both on a real unit (BATT_DEBUG 1 shows the raw
+ * value on screen): charge the pack fully and note the raw value -> BATT_RAW_FULL; let it run down to
+ * the cutoff and note the raw value -> BATT_RAW_EMPTY. No public firmware documents this divider.
+ * The two pairs hold the same numbers until someone measures them. */
+#if BOARD_SMK37
 #ifndef BATT_RAW_FULL
 #define BATT_RAW_FULL 900
 #endif
 #ifndef BATT_RAW_EMPTY
 #define BATT_RAW_EMPTY 600
+#endif
+#else
+#ifndef BATT_RAW_FULL
+#define BATT_RAW_FULL 900
+#endif
+#ifndef BATT_RAW_EMPTY
+#define BATT_RAW_EMPTY 600
+#endif
 #endif
 /* 1: print the raw median next to the icon (calibration) */
 #ifndef BATT_DEBUG
@@ -74,6 +85,7 @@ static void battery_poll(uint32_t now) {
   if (batt_pct > batt_pct_shown + BATT_HYST || batt_pct + BATT_HYST < batt_pct_shown || batt_pct == 0 ||
       batt_pct == 100) {
     batt_pct_shown = batt_pct;
+    batt_changed = 1; /* the gauge follows the level, not only the state */
   }
   uint8_t st = batt_pct_shown <= BATT_CRIT_PCT ? BATT_CRITICAL
                 : batt_pct_shown <= BATT_LOW_PCT ? BATT_LOW
