@@ -68,6 +68,11 @@ static uint32_t saved_at;
 static uint8_t bt_ready;
 static uint8_t pad_blink[16] = {0};
 
+#define PAD_DEBOUNCE_MS 50u
+
+static uint32_t pad_last_trigger[16] = {0};
+static uint8_t pad_has_triggered[16] = {0};
+
 /* ---- pages */
 enum { PG_MAIN,
        PG_ARP,
