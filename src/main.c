@@ -14,6 +14,7 @@
 #include "fm1.h"
 #include "chord.h"
 #include "mapping.h"
+#include "battery.h"
 
 /* ---- the look: near-black, one accent, colour by pitch class */
 #define C_BG RGB(8, 10, 14)
@@ -23,6 +24,8 @@
 #define C_MUT RGB(112, 124, 142)
 #define C_ACC RGB(64, 224, 196)
 #define C_SEL RGB(14, 46, 48)
+#define C_BATT_LOW RGB(255, 170, 40)
+#define C_BATT_CRIT RGB(255, 70, 60)
 
 #if !BOARD_SMK37
 /* the SMK's pads as the FM-1's white keys (F3 G3 A3 B3 C4 D4 E4 F4 G4 A4 B4 C5 D5 E5 F5 G5) */
@@ -554,6 +557,32 @@ static void draw_header(void) {
   rect(0, 30, SCREEN_W, 1, C_LINE);
 }
 
+/* the battery icon: its own strip between OCT and the mode letters, redrawn on its own (d_batt) */
+static uint8_t d_batt = 1;
+
+static void draw_battery(void) {
+  rect(88, 0, 48, 26, C_BG);
+  if (batt_state == BATT_UNKNOWN) {
+    return;
+  }
+  if (batt_state == BATT_CRITICAL && ((millis() / 250u) & 1u)) {
+    return; /* 2 Hz blink while critical */
+  }
+  uint16_t col = batt_state == BATT_CRITICAL ? C_BATT_CRIT : batt_state == BATT_LOW ? C_BATT_LOW : C_MUT;
+  const int x = 96, y = 7, w = 24, h = 11;
+  frame(x, y, w, h, col);
+  rect(x + w, y + 3, 2, 5, col); /* the nub */
+  int segs = (batt_pct_shown * 4 + 99) / 100; /* 0..4 */
+  for (int i = 0; i < segs; i++) {
+    rect(x + 2 + i * 5, y + 2, 4, h - 4, col);
+  }
+#if BATT_DEBUG
+  char b[12];
+  format_int(b, batt_raw);
+  aa_text(x + w + 6, 1, b, C_MUT, AA_SMALL);
+#endif
+}
+
 /* the performance page: octave, the modes that are on, the chord, its notes, the last velocity as a thin rule */
 static void draw_main_status(void) {
   rect(0, 0, SCREEN_W, 26, C_BG);
@@ -582,6 +611,7 @@ static void draw_main_status(void) {
   if (bt_ready) {
     aa_text_r(SCREEN_W - 14, 1, "BLE", C_ACC, AA_SMALL);
   }
+  draw_battery();
 }
 
 static void draw_main_chord(void) {
@@ -857,6 +887,10 @@ static void draw_perform(void) {
     draw_main_notes();
     draw_main_cc();
     draw_main_meter();
+  }
+  if (d_batt) {
+    draw_battery();
+    d_batt = 0;
   }
   d_page = d_chord = d_notes = d_pills = d_foot = d_head = 0;
 }
@@ -1967,6 +2001,15 @@ for (int p = 0; p < pad_count(); p++) {
   }
   refresh_dim();
   refresh_key_leds();
+  {
+    static uint32_t blink_at;
+    uint32_t now = millis();
+    battery_poll(now);
+    if (battery_take_changed() || (batt_state == BATT_CRITICAL && (now / 250u) != (blink_at / 250u))) {
+      d_batt = 1;
+    }
+    blink_at = now;
+  }
   redraw();
 }
 

@@ -328,6 +328,18 @@ int main(void) {
   tick();
   ppm("build/host-perform.ppm");
 
+  /* the battery: no reading yet -> unknown; a reading -> a level */
+  if (batt_state != BATT_UNKNOWN) {
+    printf("battery: a level before any reading\n");
+    return 1;
+  }
+  host_batt = 750;
+  for (int i = 0; i < 60; i++) tick(); /* 600 ms: one poll batch */
+  if (batt_state != BATT_NORMAL || batt_raw != 750) {
+    printf("battery: state %d raw %d, want %d and 750\n", batt_state, batt_raw, BATT_NORMAL);
+    return 1;
+  }
+
   /* C4 E4 G4 B4: a maj7. The SMK's key 12 is C4 (key 0 = C3); the FM-1's key 12 is C4 too (key 0 = F3) */
   int base = BOARD_SMK37 ? 12 : 7; /* key 0 = C3 / F3; both reach C4 here */
   press_key(base + 0);             /* C */
