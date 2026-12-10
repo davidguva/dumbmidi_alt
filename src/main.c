@@ -15,14 +15,92 @@
 #include "chord.h"
 #include "mapping.h"
 #include "battery.h"
+#include "app_config.h"
+
+/* every setting falls back to today's behaviour when the generated header is missing or partial */
+#ifndef DMB_MIDI_CHANNEL
+#define DMB_MIDI_CHANNEL 1
+#endif
+#ifndef DMB_KEYS_BASE_NOTE
+#define DMB_KEYS_BASE_NOTE 48
+#endif
+#ifndef DMB_PAD_TYPE_NOTE
+#define DMB_PAD_TYPE_NOTE 0
+#endif
+#ifndef DMB_PAD_FIRST
+#define DMB_PAD_FIRST 102
+#endif
+#ifndef DMB_KNOB_CC_A_FIRST
+#define DMB_KNOB_CC_A_FIRST 21
+#endif
+#ifndef DMB_KNOB_CC_B_FIRST
+#define DMB_KNOB_CC_B_FIRST 31
+#endif
+#ifndef DMB_FADER_CC
+#define DMB_FADER_CC { 7, 11, 91, 93, 71, 74, 72, 73 }
+#endif
+#ifndef DMB_BUTTON_CC_FIRST
+#define DMB_BUTTON_CC_FIRST 41
+#endif
+#ifndef DMB_C_BG_RGB
+#define DMB_C_BG_RGB 8, 10, 14
+#endif
+#ifndef DMB_C_TXT_RGB
+#define DMB_C_TXT_RGB 232, 238, 246
+#endif
+#ifndef DMB_C_MUT_RGB
+#define DMB_C_MUT_RGB 112, 124, 142
+#endif
+#ifndef DMB_C_ACC_RGB
+#define DMB_C_ACC_RGB 64, 224, 196
+#endif
+#ifndef DMB_PAD_BRIGHT
+#define DMB_PAD_BRIGHT 150
+#endif
+#ifndef DMB_AMBIENT
+#define DMB_AMBIENT 0
+#endif
+#ifndef DMB_AMBIENT_FPS
+#define DMB_AMBIENT_FPS 8
+#endif
+#ifndef DMB_RIPPLES
+#define DMB_RIPPLES 0
+#endif
+#ifndef DMB_RIPPLE_FPS
+#define DMB_RIPPLE_FPS 25
+#endif
+#ifndef DMB_RIPPLE_COUNT
+#define DMB_RIPPLE_COUNT 8
+#endif
+#ifndef DMB_START_BLE
+#define DMB_START_BLE 1
+#endif
+#ifndef DMB_START_ARP
+#define DMB_START_ARP 0
+#endif
+#ifndef DMB_START_CHORD
+#define DMB_START_CHORD 0
+#endif
+#ifndef DMB_START_SCALE
+#define DMB_START_SCALE 0
+#endif
+#ifndef DMB_START_BPM
+#define DMB_START_BPM 120
+#endif
+#ifndef DMB_START_TRANSPOSE
+#define DMB_START_TRANSPOSE 0
+#endif
+#ifndef DMB_BUILD_ID
+#define DMB_BUILD_ID 0
+#endif
 
 /* ---- the look: near-black, one accent, colour by pitch class */
-#define C_BG RGB(8, 10, 14)
+#define C_BG RGB(DMB_C_BG_RGB)
 #define C_CARD RGB(19, 23, 30)
 #define C_LINE RGB(38, 45, 56)
-#define C_TXT RGB(232, 238, 246)
-#define C_MUT RGB(112, 124, 142)
-#define C_ACC RGB(64, 224, 196)
+#define C_TXT RGB(DMB_C_TXT_RGB)
+#define C_MUT RGB(DMB_C_MUT_RGB)
+#define C_ACC RGB(DMB_C_ACC_RGB)
 #define C_SEL RGB(14, 46, 48)
 #define C_BATT_LOW RGB(255, 170, 40)
 #define C_BATT_CRIT RGB(255, 70, 60)
@@ -46,11 +124,12 @@ static const char* const BTN_NAME[N_BTN_UI] = {"FX", "ENV", "LFO", "SEQ", "PLAY"
 
 /* ---- saved settings */
 #define CFG_MAGIC 0x31444D42u /* "BMD1" */
-#define CFG_VERSION 4u
+#define CFG_VERSION 5u
 typedef struct {
   uint32_t magic;
   uint16_t version;
   uint8_t board;
+  uint16_t build_id; /* DMB_BUILD_ID of the firmware that wrote these settings */
   int8_t transpose;
   uint8_t pad_bright;
   uint8_t knob_bank, fader_bank;
@@ -987,26 +1066,53 @@ static void redraw(void) {
 }
 
 /* ---- settings */
+static const uint8_t BUILD_FADER_CC[8] = DMB_FADER_CC;
+
+/* the build's MIDI defaults, on top of mapping.h's table */
+static void cfg_apply_build_map(void) {
+  for (int i = 0; i < N_MAP; i++) {
+    cfg.map[i].chan = DMB_MIDI_CHANNEL;
+  }
+  /* the config's keybed base note is the SMK's; the FM-1 keeps its own (F3) */
+  cfg.map[map_of(CTL_KEYS, 0)].num = (uint8_t)(BOARD_SMK37 ? DMB_KEYS_BASE_NOTE : key_base_note());
+  for (int i = 0; i < N_PAD; i++) {
+    map_t* m = &cfg.map[map_of(CTL_PAD, i)];
+    m->type = DMB_PAD_TYPE_NOTE ? MSG_NOTE : MSG_CC;
+    m->num = (uint8_t)(DMB_PAD_FIRST + i);
+  }
+  for (int i = 0; i < N_KNOB; i++) {
+    int bank = i / N_KNOB_PHYS, phys = i % N_KNOB_PHYS;
+    cfg.map[map_of(CTL_KNOB, i)].num = (uint8_t)((bank ? DMB_KNOB_CC_B_FIRST : DMB_KNOB_CC_A_FIRST) + phys);
+  }
+  for (int i = 0; i < N_FADER; i++) {
+    cfg.map[map_of(CTL_FADER, i)].num = BUILD_FADER_CC[i < 8 ? i : 0];
+  }
+  for (int i = 0; i < N_BUTTON; i++) {
+    cfg.map[map_of(CTL_BUTTON, i)].num = (uint8_t)(DMB_BUTTON_CC_FIRST + i);
+  }
+}
+
 static void cfg_defaults(void) {
   cfg.magic = CFG_MAGIC;
   cfg.version = CFG_VERSION;
   cfg.board = BOARD_SMK37 ? 1 : 0;
-  cfg.transpose = 0;
-  cfg.pad_bright = 150;
+  cfg.build_id = DMB_BUILD_ID;
+  cfg.transpose = DMB_START_TRANSPOSE;
+  cfg.pad_bright = DMB_PAD_BRIGHT;
   cfg.knob_bank = cfg.fader_bank = 0;
-  cfg.ble_on = 1;
-  cfg.arp_on = 0;
+  cfg.ble_on = DMB_START_BLE;
+  cfg.arp_on = DMB_START_ARP;
   cfg.arp_rate = 2;
   cfg.arp_pat = 0;
   cfg.arp_oct = 2;
-  cfg.arp_bpm = 120;
-  cfg.chord_on = 0;
+  cfg.arp_bpm = DMB_START_BPM;
+  cfg.chord_on = DMB_START_CHORD;
   cfg.chord_n = 3;
   cfg.chord_iv[0] = 0, cfg.chord_iv[1] = 4, cfg.chord_iv[2] = 7;
   for (int i = 3; i < 8; i++) {
     cfg.chord_iv[i] = 0;
   }
-  cfg.scale_on = 0;
+  cfg.scale_on = DMB_START_SCALE;
   cfg.scale_root = 0;
   cfg.scale_type = SC_MAJOR;
   cfg.split_on = 0;
@@ -1027,6 +1133,7 @@ static void cfg_defaults(void) {
       map_default(k, i, BOARD_SMK37, &cfg.map[map_of(k, i)]);
     }
   }
+  cfg_apply_build_map();
 }
 
 static void cfg_changed(void) {
@@ -1047,7 +1154,7 @@ static void cfg_save(void) {
 static void cfg_load(void) {
   cfg_defaults();
   if (settings_load(&cfg, sizeof cfg) || cfg.magic != CFG_MAGIC || cfg.version != CFG_VERSION ||
-      cfg.board != (BOARD_SMK37 ? 1 : 0)) {
+      cfg.board != (BOARD_SMK37 ? 1 : 0) || cfg.build_id != DMB_BUILD_ID) {
     cfg_defaults();
     cfg_dirty = 1;
     cfg_dirty_at = millis();
@@ -1477,9 +1584,12 @@ for (int i = 0; i < N_KNOB; i++) {
 for (int p = 0; p < 16; p++) {
   cfg.pad_rgb[p] = colors[p % 8];
 
-  /* Force custom pad MIDI mappings */
-  map_default(CTL_PAD, p, BOARD_SMK37,
-              &cfg.map[map_of(CTL_PAD, p)]);
+  /* Force custom pad MIDI mappings (from settings.json) */
+  map_t* pm = &cfg.map[map_of(CTL_PAD, p)];
+  map_default(CTL_PAD, p, BOARD_SMK37, pm);
+  pm->type = DMB_PAD_TYPE_NOTE ? MSG_NOTE : MSG_CC;
+  pm->num = (uint8_t)(DMB_PAD_FIRST + p);
+  pm->chan = DMB_MIDI_CHANNEL;
 }
   rows_build();
   for (int i = 0; i < N_KNOB; i++) {
