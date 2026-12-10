@@ -621,6 +621,28 @@ static void build_note_text(void) {
   notes_txt[i] = 0;
 }
 
+/* ---- the ambient layer: a slow, low-contrast drift behind the chord text (y 26..164).
+ * amb_pass is 1 while an ambient frame is repainting that area: the text helpers then skip their
+ * background clears, because the ambient layer has just painted it. */
+static uint8_t amb_pass;
+static uint32_t amb_at;
+
+static void bg_rect(int x, int y, int w, int h) {
+  if (!amb_pass) {
+    rect(x, y, w, h, C_BG);
+  }
+}
+
+static void draw_ambient(uint32_t t) {
+  for (int y = 26; y < 164; y++) {
+    uint32_t ph = t / 16u + (uint32_t)y * 3u;
+    uint32_t tri = (ph & 255u) < 128u ? (ph & 255u) : 255u - (ph & 255u); /* 0..255 */
+    rect(0, y, SCREEN_W, 1, blend565(C_BG, C_ACC, (int)(tri / 8u)));     /* at most 1/8 toward the accent */
+  }
+  int ry = 26 + (int)((t / 40u) % 138u); /* one slow ribbon travelling down the area */
+  rect(0, ry, SCREEN_W, 2, blend565(C_BG, C_ACC, 40));
+}
+
 /* ---- the screen: menus get a small title; the performance page gets only what is needed */
 static void draw_header(void) {
   rect(0, 0, SCREEN_W, 32, C_BG);
@@ -664,7 +686,7 @@ static void draw_battery(void) {
 
 /* the performance page: octave, the modes that are on, the chord, its notes, the last velocity as a thin rule */
 static void draw_main_status(void) {
-  rect(0, 0, SCREEN_W, 26, C_BG);
+  bg_rect(0, 0, SCREEN_W, 26);
   char b[12];
   int oct = cfg.transpose / 12, i = 0;
   b[i++] = 'O', b[i++] = 'C', b[i++] = 'T', b[i++] = ' ';
@@ -694,7 +716,7 @@ static void draw_main_status(void) {
 }
 
 static void draw_main_chord(void) {
-  rect(0, 26, SCREEN_W, 74, C_BG);
+  bg_rect(0, 26, SCREEN_W, 74);
   if (chord_txt[0]) {
     int face = AA_BIG;
     if (aa_width(chord_txt, face) > SCREEN_W - 16) {
@@ -709,21 +731,21 @@ static void draw_main_chord(void) {
 }
 
 static void draw_main_notes(void) {
-  rect(0, 104, SCREEN_W, 30, C_BG);
+  bg_rect(0, 104, SCREEN_W, 30);
   if (notes_txt[0]) {
     aa_text_c(0, 110, SCREEN_W, notes_txt, C_MUT, AA_SMALL);
   }
 }
 
 static void draw_main_cc(void) {
-  rect(0, 140, SCREEN_W, 24, C_BG);
+  bg_rect(0, 140, SCREEN_W, 24);
   if (cc_at && millis() - cc_at < 1500u) {
     aa_text_r(SCREEN_W - 16, 144, cc_txt, C_MUT, AA_SMALL);
   }
 }
 
 static void draw_main_meter(void) {
-  rect(0, 222, SCREEN_W, 18, C_BG);
+  bg_rect(0, 222, SCREEN_W, 18);
   rect(16, 232, SCREEN_W - 32, 1, C_LINE);
   if (last_vel) {
     rect(16, 231, last_vel * (SCREEN_W - 32) / 127, 2, C_ACC);
@@ -954,8 +976,16 @@ static void ui_full(void) {
 }
 
 static void draw_perform(void) {
+  uint32_t now = millis();
+  int amb = DMB_AMBIENT && (now - amb_at >= 1000u / DMB_AMBIENT_FPS);
   if (d_page) {
     clear(C_BG);
+  }
+  if (amb) {
+    amb_pass = 1;
+    draw_ambient(now);
+    amb_at = now;
+    d_chord = d_notes = d_foot = 1; /* the text goes back on top of the new background */
   }
   if (d_page || d_chord || d_notes || d_pills || d_foot) {
     build_note_text();
@@ -967,6 +997,7 @@ static void draw_perform(void) {
     draw_main_cc();
     draw_main_meter();
   }
+  amb_pass = 0;
   if (d_batt) {
     draw_battery();
     d_batt = 0;
