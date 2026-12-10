@@ -255,6 +255,20 @@ static int ink(void) {
       n++;
   return n;
 }
+/* the battery icon may only touch its own strip: x 88..135, y 0..25 */
+static int outside_batt_changed(const uint16_t* before) {
+  for (int y = 0; y < SCREEN_H; y++) {
+    for (int x = 0; x < SCREEN_W; x++) {
+      if (x >= 88 && x <= 135 && y <= 25) {
+        continue;
+      }
+      if (fb[y * SCREEN_W + x] != before[y * SCREEN_W + x]) {
+        return 1;
+      }
+    }
+  }
+  return 0;
+}
 static int sent_note(int note) {
   for (int i = 0; i < sent_count && i < 64; i++)
     if (sent[i][0] == 0x90 && sent[i][1] == note && sent[i][2])
@@ -337,6 +351,30 @@ int main(void) {
   for (int i = 0; i < 60; i++) tick(); /* 600 ms: one poll batch */
   if (batt_state != BATT_NORMAL || batt_raw != 750) {
     printf("battery: state %d raw %d, want %d and 750\n", batt_state, batt_raw, BATT_NORMAL);
+    return 1;
+  }
+
+  /* a raw 0 is a reading of an empty pack: critical, not unknown */
+  host_batt = 0;
+  for (int i = 0; i < 60; i++) tick(); /* 600 ms: one poll batch */
+  if (batt_state != BATT_CRITICAL || batt_raw != 0 || batt_pct_shown != 0) {
+    printf("battery: state %d raw %d shown %d, want %d, 0 and 0\n", batt_state, batt_raw, batt_pct_shown,
+           BATT_CRITICAL);
+    return 1;
+  }
+
+  /* the icon stays in its strip: a battery-only redraw repaints the strip and nothing else */
+  static uint16_t before[SCREEN_W * SCREEN_H];
+  memcpy(before, fb, sizeof before);
+  fb[10 * SCREEN_W + 100] = 0xF81Fu; /* a mark inside the strip: the redraw must wipe it */
+  d_batt = 1;
+  loop(); /* one battery-only pass: the page and the status strip are not dirty */
+  if (outside_batt_changed(before)) {
+    printf("battery: a redraw outside the icon's strip\n");
+    return 1;
+  }
+  if (fb[10 * SCREEN_W + 100] == 0xF81Fu) {
+    printf("battery: the strip was not redrawn\n");
     return 1;
   }
 

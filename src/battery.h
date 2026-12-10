@@ -32,7 +32,7 @@ static uint8_t batt_changed = 1;
 static uint32_t batt_next;
 
 static void battery_poll(uint32_t now) {
-  if (batt_raw >= 0 && (int32_t)(now - batt_next) < 0) {
+  if ((int32_t)(now - batt_next) < 0) {
     return;
   }
   batt_next = now + BATT_POLL_MS;
