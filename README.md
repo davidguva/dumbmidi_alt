@@ -96,7 +96,7 @@ FX, ENV, LFO, SEQ, PLAY, REC on the FM-1.
 6. Changes save themselves after a couple of seconds of no changes. `GLO` goes back.
 
 Defaults: every control sends on channel 1. Keys play the keybed's notes (lowest key C3 on the SMK, F3 on the
-FM-1), pads notes 36-51, knobs CC 21-28 (bank A) and 31-38 (bank B), faders CC 7/11/91/93 (A) and 71/74/72/73 (B),
+FM-1), pads CC 102-117, knobs CC 21-28 (bank A) and 31-38 (bank B), faders CC 7/11/91/93 (A) and 71/74/72/73 (B),
 buttons CC 41-46, the pitch wheel pitch bend, the mod wheel CC 1, the pedal CC 64. Each control's channel is editable
 in EDIT; SPLIT has its own lower/upper channels.
 
