@@ -370,6 +370,7 @@ int main(void) {
   d_batt = 1;
 #if BOARD_SMK37
   amb_at = millis(); /* no ambient frame inside this pass: the strip must be the only thing redrawn */
+  rip_at = millis(); /* and no ripple frame either */
 #endif
   loop(); /* one battery-only pass: the page and the status strip are not dirty */
   if (outside_batt_changed(before)) {

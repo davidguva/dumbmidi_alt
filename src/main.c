@@ -677,6 +677,7 @@ typedef struct {
 
 static ripple_t ripples[DMB_RIPPLE_COUNT];
 static uint32_t rip_at;
+static uint8_t rip_live; /* the rings that are alive: no ring, no frame */
 
 static void ripple_spawn(int note, int vel) {
   if (!DMB_RIPPLES || note < 0 || note > 127) {
@@ -694,10 +695,17 @@ static void ripple_spawn(int note, int vel) {
       slot = i;
     }
   }
+  uint32_t now = millis();
+  if (!ripples[slot].on) {
+    rip_live++; /* one more ring is alive */
+    if (rip_live == 1) {
+      rip_at = now - (1000u / DMB_RIPPLE_FPS); /* the first frame is due right away */
+    }
+  }
   ripples[slot].on = 1;
   ripples[slot].note = (uint8_t)note;
   ripples[slot].vel = (uint8_t)(vel > 127 ? 127 : vel);
-  ripples[slot].born = millis();
+  ripples[slot].born = now;
 }
 
 /* a pixel clipped to the stage band */
@@ -733,12 +741,13 @@ static void draw_ripples(uint32_t now) {
     uint32_t age = now - ripples[i].born;
     if (age >= RIPPLE_MS) {
       ripples[i].on = 0;
+      rip_live--; /* the ring is gone; the band was cleared above, so it ends up clean */
       continue;
     }
     int cx = 16 + ripples[i].note * (SCREEN_W - 32) / 127;
     int r = 4 + (int)(age * (14u + ripples[i].vel / 6u) / RIPPLE_MS);
     uint32_t fade = 255u - age * 200u / RIPPLE_MS; /* 255 -> 55 */
-    uint16_t col = bright565(hsv565((uint32_t)ripples[i].note * 2u, 200, 255), fade);
+    uint16_t col = bright565(hsv565((uint32_t)(ripples[i].note % 12) * 21u, 200, 255), fade);
     ring_band(cx, RIPPLE_CY, r, col);
   }
 }
@@ -1094,8 +1103,10 @@ static void draw_perform(void) {
     amb_at = now;
     d_chord = d_notes = d_foot = 1; /* the text goes back on top of the new background */
   }
-  /* the ripples get their own frame: never in the same pass as the ambient layer */
-  if (!amb && DMB_RIPPLES && (now - rip_at >= 1000u / DMB_RIPPLE_FPS)) {
+  /* the ripples get their own frame: never in the same pass as the ambient layer, and only
+   * while a ring is alive (the frame that retires the last one still runs and leaves the band
+   * clean; after that the band is not repainted until a new ring is spawned) */
+  if (!amb && DMB_RIPPLES && rip_live && (now - rip_at >= 1000u / DMB_RIPPLE_FPS)) {
     draw_ripples(now);
     rip_at = now;
   }
