@@ -1789,9 +1789,17 @@ void loop(void) {
     }
   } else {
     /* MAIN: the controls send */
-    for (int p = 0; p < pad_count(); p++) {
-      map_t* m = &cfg.map[map_of(CTL_PAD, p)];
-      if (pad_pressed(p)) {
+for (int p = 0; p < pad_count(); p++) {
+  map_t* m = &cfg.map[map_of(CTL_PAD, p)];
+
+  uint32_t now = millis();
+
+  if (pad_pressed(p) && !pad_on[p] &&
+      (!pad_has_triggered[p] ||
+       (now - pad_last_trigger[p]) >= PAD_DEBOUNCE_MS)) {
+
+    pad_last_trigger[p] = now;
+    pad_has_triggered[p] = 1;
         int vel = pad_velocity(p) ? pad_velocity(p) : 100;
         uint8_t msg[3];
         if (m->type == MSG_NOTE) {
