@@ -159,6 +159,63 @@ Host tests, no chip needed:
 tests/run.sh   # chord/mapping unit tests + both boards' screens rendered to build/host-*.ppm
 ```
 
+### Configure before building
+
+`settings.json` in the repo root holds the base settings. Edit it, regenerate the header, then build:
+
+```sh
+python tools/gen_config.py   # writes src/app_config.h (committed, so a plain ./fm1 build works too)
+./fm1 build
+```
+
+| Section | Keys |
+| --- | --- |
+| `midi` | `channel` (1..16), `keys_base_note` (0..127), `pad_type` (`"cc"` or `"note"`), `pad_first` (0..112), `knob_cc_a_first` (0..120), `knob_cc_b_first` (0..120), `fader_cc` (8 numbers, 0..127), `button_cc_first` (0..122) |
+| `display` | `background`, `text`, `muted`, `accent` (each `[r, g, b]`, 0..255), `pad_brightness` (8..255), `ambient`, `ambient_fps` (1..15), `ripples`, `ripple_fps` (5..30), `ripple_count` (1..8) |
+| `startup` | `ble`, `arp`, `chord`, `scale`, `bpm` (40..240), `transpose` (-24..24) |
+
+The generator validates every value and stops with a message naming the key; a failed run leaves the previous
+header untouched. These values are the factory defaults: settings saved in flash win until the build changes
+(`DMB_BUILD_ID` is a checksum of the generated header, so it changes whenever the header does), which resets
+them once.
+
+`midi` is the mapping every control starts from, `startup` the state the unit comes up in, `display` the look of
+the screen. `keys_base_note` is the SMK-37's lowest key; the FM-1 keeps its own (F3).
+
+One caveat: the MAP page's per-control "reset to default" (the EDIT reset) still restores the built-in table from
+`src/mapping.h`, not the values from `settings.json`. The boot-time defaults do come from `settings.json`.
+
+### Battery
+
+The battery icon in the status strip comes from the hardware's divider reading: the platform's `battery_raw()`
+gives the raw value (the SMK-37's analog mux, the FM-1's PB1; `-1` when there is no reading). `src/battery.h`
+samples 8 readings every 500 ms, uses the median, and maps the raw value to a percentage linearly between
+`BATT_RAW_EMPTY` and `BATT_RAW_FULL`, with 5% hysteresis: the shown level only moves when it differs by more
+than that (0% and 100% always show). The level is normal, low (30% or less) or critical (15% or less).
+
+The icon stays hidden until the first reading arrives. Normal is the muted colour, low is amber, critical is red
+and blinks at 2 Hz. Build with `BATT_DEBUG 1` to print the raw value next to the icon.
+
+The divider ratio is not documented anywhere, so the two constants at the top of `src/battery.h`
+(`BATT_RAW_FULL`, `BATT_RAW_EMPTY`) are placeholders until you measure them: build with `BATT_DEBUG 1`, note the
+raw value at full charge and at the cutoff, and put those two numbers in.
+
+There is no charging indicator: no firmware reads the charger's status pins.
+
+### Ambient background and ripples (SMK-37 only)
+
+Both are the SMK-37's: the FM-1 build has neither and behaves exactly as before. `display.ambient` and
+`display.ripples` turn them off.
+
+The ambient layer is a slow, low-contrast drift behind the chord and note text (the band from y 26 to 164),
+repainted at `ambient_fps` (8 by default).
+
+Every note-on drops a ring into the band below the text (y 164 to 222): its x comes from the pitch, its colour
+from the pitch class, its size from the velocity. A ring grows and fades over 450 ms, up to `ripple_count` of
+them are alive at once (8 by default), and they are repainted at `ripple_fps` (25 by default). A ripple frame
+only runs while a ring is alive (the frame that retires the last ring still runs, and leaves the band clean), and
+never in the same frame as an ambient one.
+
 ## Licence
 
 GPL-3.0-only. Credits and third-party parts: [LICENSING.md](LICENSING.md).
